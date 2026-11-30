@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "start": "document",
+  "productions": [
+    {"name": "doc", "lhs": "document", "rhs": [{"nt": "padded"}]},
+    {"name": "line", "lhs": "document", "rhs": [{"nt": "padded"}, {"t": "NEWLINE"}]},
+    {"name": "blank", "lhs": "document", "rhs": [{"t": "NEWLINE"}]},
+    {"name": "space_line", "lhs": "document", "rhs": [{"t": "HSPACE"}, {"t": "NEWLINE"}]},
+    {"name": "spaces", "lhs": "document", "rhs": [{"t": "HSPACE"}]},
+    {"name": "bare", "lhs": "padded", "rhs": [{"nt": "expr"}]},
+    {"name": "leading", "lhs": "padded", "rhs": [{"t": "HSPACE"}, {"nt": "expr"}]},
+    {"name": "trailing", "lhs": "padded", "rhs": [{"nt": "expr"}, {"t": "HSPACE"}]},
+    {"name": "surrounded", "lhs": "padded", "rhs": [{"t": "HSPACE"}, {"nt": "expr"}, {"t": "HSPACE"}]},
+    {"name": "atom", "lhs": "expr", "rhs": [{"nt": "term"}]},
+    {"name": "sum", "lhs": "expr", "rhs": [{"nt": "expr"}, {"t": "PLUS"}, {"nt": "term"}]},
+    {"name": "sum_before", "lhs": "expr", "rhs": [{"nt": "expr"}, {"t": "HSPACE"}, {"t": "PLUS"}, {"nt": "term"}]},
+    {"name": "sum_after", "lhs": "expr", "rhs": [{"nt": "expr"}, {"t": "PLUS"}, {"t": "HSPACE"}, {"nt": "term"}]},
+    {"name": "sum_both", "lhs": "expr", "rhs": [{"nt": "expr"}, {"t": "HSPACE"}, {"t": "PLUS"}, {"t": "HSPACE"}, {"nt": "term"}]},
+    {"name": "number", "lhs": "term", "rhs": [{"t": "INT"}]},
+    {"name": "reference", "lhs": "term", "rhs": [{"t": "IDENT"}]}
+  ]
+}

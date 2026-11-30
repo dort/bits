@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "rules": [
+    {"name": "integer", "pattern": "[0-9]+", "kind": "INT"},
+    {"name": "identifier", "pattern": "[^\\W\\d]\\w*", "kind": "IDENT"},
+    {"name": "plus", "literal": "+", "kind": "PLUS"},
+    {"name": "horizontal", "pattern": "[^\\S\\r\\n]+", "kind": "HSPACE"},
+    {"name": "newline", "pattern": "\\r\\n|[\\r\\n]", "kind": "NEWLINE"}
+  ]
+}

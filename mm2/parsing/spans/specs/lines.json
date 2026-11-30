@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "separator": {"pattern": "\\r\\n|[\\r\\n]", "max_length": 2},
+  "retain": "end",
+  "empty_units": "keep",
+  "max_unit_chars": 4096
+}
