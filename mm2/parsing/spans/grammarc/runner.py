@@ -1,4 +1,4 @@
-"""Per-unit MORK orchestration over version-3 character-span bundles.
+"""Per-unit MORK orchestration over version-4 character-span bundles.
 
 For each selected unit the runner reads and validates the unit's stream
 through `spans.tokenizer.BundleReader`, checks the grammar's terminals against the
@@ -377,7 +377,7 @@ class Runner:
         if dump_path.stat().st_size > self.max_dump_bytes:
             return None, (f"dump-size limit max_dump_bytes={self.max_dump_bytes} "
                           f"at {budget} sweeps")
-        facts = parse_facts(dump_path.read_text(), deadline=deadline)
+        facts = parse_facts(dump_path.read_text(encoding="utf-8"), deadline=deadline)
         if ("swept", f"b{budget:03d}") not in facts:
             return None, f"scheduled sweeps did not finish at budget {budget}"
         if select(facts, "exec"):

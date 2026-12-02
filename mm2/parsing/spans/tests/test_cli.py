@@ -38,7 +38,7 @@ class CliTests(TempCase):
             self.assertEqual(row["source_span"], [0, 14])
             self.assertEqual(row["position_unit"], "unicode-code-point")
             summary = json.loads((output / "summary.json").read_text())
-            self.assertEqual(summary["bundle_version"], 3)
+            self.assertEqual(summary["bundle_version"], 4)
             self.assertEqual(summary["incomplete_results"], 0)
             if engine == "forest":
                 forest = json.loads((output / "forests.jsonl").read_text())
@@ -55,7 +55,26 @@ class CliTests(TempCase):
                     else:
                         stack.extend(reversed(node["children"]))
                 self.assertEqual([leaf["t"] for leaf in leaves],
-                                 ["IDENT", "HSPACE", "PLUS", "HSPACE", "INT", "NEWLINE"])
+                                 ["IDENT", "SPACE", "SPACE", "PLUS", "SPACE", "INT", "NEWLINE", "LINEFEED"])
+
+    def test_mixed_whitespace_is_combined_by_grammar_rules(self):
+        text = " \tβ\t  +\t123 \r\n"
+        target = self.directory / "bundle"
+        result = self.command("spans.tokenizer", "--spec", PROJECT / "specs/expression.json",
+                              "--input", "-", "--namespace", "demo", "--stream-id", "s",
+                              "--output-dir", target, stdin=text.encode("utf-8"))
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        records = [json.loads(line) for line in (target / "tokens.jsonl").read_text().splitlines()]
+        tokens = [record for record in records if record["type"] == "token"]
+        self.assertTrue(all(len(token["lexeme"]) == 1 for token in tokens
+                            if token["kind"] in ("SPACE", "TAB", "NEWLINE", "LINEFEED")))
+        self.assertEqual([token["kind"] for token in tokens[-2:]], ["NEWLINE", "LINEFEED"])
+        output = self.directory / "forest"
+        parsed = self.parse(target, output, "forest", "--max-trees", 10, "--max-depth", 32)
+        self.assertEqual(parsed.returncode, 0, parsed.stderr.decode())
+        row = json.loads((output / "results.jsonl").read_text())
+        self.assertTrue(row["enumeration_complete"])
+        self.assertEqual(len(row["trees"]), 1)
 
     def test_split_cli_preserves_line_separators_and_source_spans(self):
         bundle = self.make_bundle("lines.txt", split=True)

@@ -1,8 +1,7 @@
 """Serialize compiled grammars and engine-contract data facts.
 
-Every emitted atom passes the lexer's `checked_atom` guard (the non-interning
-MORK reader silently truncates atoms beyond 63 bytes); grammar names are at
-most 32 characters by schema, so everything here is short by construction.
+Every emitted atom passes the lexer's unquoted-atom syntax check. Grammar
+names are at most 32 ASCII characters by schema.
 """
 
 from ..tokenizer.model import validate_identifier

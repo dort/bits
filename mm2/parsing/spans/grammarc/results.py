@@ -13,6 +13,8 @@ import dataclasses
 import hashlib
 import json
 
+from ..tokenizer.model import BUNDLE_VERSION, CONTRACT_VERSION
+
 
 class ResultWriter:
     """Stream per-unit results to staged files; hold only the counters."""
@@ -61,7 +63,7 @@ class ResultWriter:
 def summary_payload(runner, writer, *, grammar_path, bundle_path):
     """The summary.json content for one completed run of `runner`."""
     return {
-        "lexical_contract_version": 2, "bundle_version": 3,
+        "lexical_contract_version": CONTRACT_VERSION, "bundle_version": BUNDLE_VERSION,
         "position_unit": "unicode-code-point", "span_origin": "unit",
         "grammar": str(grammar_path),
         "grammar_id": runner.grammar_id,

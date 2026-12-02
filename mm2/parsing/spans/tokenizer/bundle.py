@@ -1,4 +1,4 @@
-"""Version-3 character-span archives with a streamed index and bounded reads."""
+"""Version-4 character-span archives with a streamed index and bounded reads."""
 
 from dataclasses import asdict, dataclass, fields
 import hashlib
@@ -124,7 +124,7 @@ def write_bundle(records, output_dir):
                         stream_start, mm2_start = record, mm2.size
                     jsonl.write(_record_bytes(record))
                     for line in _source_mm2_lines(record):
-                        mm2.write(line.encode("ascii"))
+                        mm2.write(line.encode("utf-8"))
                     if isinstance(record, StreamEnd):
                         entry = _index_entry(unit, stream_start, record,
                                              json_start, jsonl.size, mm2_start, mm2.size)
@@ -160,7 +160,7 @@ class BundleStream:
 
 
 class BundleReader:
-    """Read completed v3 metadata; validate each requested bounded payload."""
+    """Read completed v4 metadata; validate each requested bounded payload."""
 
     def __init__(self, path):
         require_python314()
@@ -173,7 +173,7 @@ class BundleReader:
             self.manifest = _object(raw, str(self.path / "manifest.json"))
             version = self.manifest.get("bundle_version")
             if type(version) is not int or version != BUNDLE_VERSION:
-                raise ConfigurationError("requires character-span bundle version 3", field="bundle_version")
+                raise ConfigurationError("requires character-span bundle version 4", field="bundle_version")
             start_fields = {field.name for field in fields(SourceStart)} - {"type"}
             end_fields = {field.name for field in fields(SourceEnd)} - {"type"}
             if set(self.manifest) != start_fields | end_fields | {"files"}:
@@ -314,7 +314,7 @@ class BundleReader:
         offset = 0
         for record in records[1:]:
             for line in _mm2_lines(record):
-                expected = line.encode("ascii")
+                expected = line.encode("utf-8")
                 if mm2[offset:offset + len(expected)] != expected:
                     raise OutputError("MM2 slice disagrees with validated token records")
                 offset += len(expected)
@@ -353,7 +353,7 @@ class BundleReader:
                     json_digest.update(raw)
                     json_size += len(raw)
                     for line in _source_mm2_lines(record):
-                        expected = line.encode("ascii")
+                        expected = line.encode("utf-8")
                         actual = mm2_file.read(len(expected))
                         if actual != expected:
                             raise OutputError("MM2 payload disagrees with source records")

@@ -3,6 +3,11 @@
 Started 2026-11-29. The user explicitly requests a parallel implementation under
 `parsing/`, leaving the current lexer and Earley implementations available.
 
+Update 2026-12-02: the original MM2 value representation and example whitespace
+grouping described below are superseded by the
+[readable-value refactor](readable_span_values.md). Current commands and
+contracts are documented in [`spans/README.md`](../../spans/README.md).
+
 ## Contract and scope
 
 Create the independent Python package `spans/`, with its own tokenizer,

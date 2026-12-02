@@ -4,7 +4,7 @@
 compiled grammar into the `grm-*` facts the engines consume, plus the demand
 and round-table facts of the engine input contract; `facts` parses engine
 dumps and computes the canonical semantic projection; `runner` orchestrates
-per-unit recognition over version-3 character-span bundles with doubling sweep budgets
+per-unit recognition over version-4 character-span bundles with doubling sweep budgets
 and the accepted/rejected/incomplete contract; `results` streams unit results
 to the published result-file set for the CLI and the benchmarks alike.
 """

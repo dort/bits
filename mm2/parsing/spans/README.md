@@ -44,8 +44,8 @@ pass the parser's `--mork` argument to choose another runtime. Lexical input
 may be a file or `--input -` for binary standard input. Configuration is
 validated before the input is opened.
 
-The source example is `alpha  + 123\r\n`: fourteen Unicode code points and six
-tokens, including two whitespace runs and the CRLF pair. The example grammar
+The source example is `alpha  + 123\r\n`: fourteen Unicode code points and eight
+tokens, including three individual spaces, CR, and LF. The example grammar
 accepts both compact sums and sums with whitespace, leading/trailing horizontal
 whitespace, one terminal newline, and blank lines. Those choices appear as
 ordinary grammar alternatives. Changing the grammar can make whitespace
@@ -56,17 +56,19 @@ required or forbidden at particular positions.
 Spans are half-open `[start, end)` intervals counting Unicode code points in
 the decoded Python string. They are not byte offsets or display columns. For
 example, `😀` occupies one code point and four UTF-8 bytes; `e` plus a combining
-accent occupies two code points. CRLF occupies two code points and is one
-`NEWLINE` token in the example specification. Text is never normalized.
+accent occupies two code points. CRLF occupies two code points and is a
+`NEWLINE` token followed by a `LINEFEED` token. Text is never normalized.
 
 | Kind | Exact lexeme | Character span |
 | --- | --- | --- |
 | IDENT | `alpha` | `[0, 5)` |
-| HSPACE | two spaces | `[5, 7)` |
+| SPACE | one space | `[5, 6)` |
+| SPACE | one space | `[6, 7)` |
 | PLUS | `+` | `[7, 8)` |
-| HSPACE | one space | `[8, 9)` |
+| SPACE | one space | `[8, 9)` |
 | INT | `123` | `[9, 12)` |
-| NEWLINE | CRLF | `[12, 14)` |
+| NEWLINE | CR | `[12, 13)` |
+| LINEFEED | LF | `[13, 14)` |
 
 The token model has `namespace`, `stream_id`, `kind`, `rule`, `lexeme`, and
 `span`, plus its fixed record type. There is no token ordinal. The validator
@@ -81,7 +83,7 @@ whole unit's character length, so matching a prefix cannot accept the input
 merely because that prefix's ending offset equals the token count.
 
 Grammar dots still count consumed right-hand-side symbols. Source unit
-ordinals and lexeme chunk ordinals also remain where they serve their own
+ordinals and lexeme-part ordinals also remain where they serve their own
 purposes. None of these numbers defines a token's parser position.
 
 ## Lexical specifications
@@ -91,11 +93,16 @@ matching; ties use rule order. Every rule must provide `kind`. The `skip`
 field is rejected even if its value is false. Unmatched whitespace raises
 the same positioned lexical error as any other unmatched character.
 
-The example specification defines `HSPACE` as a run of Unicode whitespace
-other than CR/LF, and `NEWLINE` as CRLF, CR, or LF. These are example grammar
-choices, not reserved kinds or built-in lexer behavior. A different
-specification can use one `WS` kind, distinguish tabs, recognize other Unicode
-line separators, or emit individual characters. The supplied
+The example specification emits `SPACE` for one space, `TAB` for one tab,
+`NEWLINE` for CR, and `LINEFEED` for LF. Other Unicode whitespace uses `HSPACE`.
+The grammar's `spacing` nonterminal combines one or more horizontal whitespace
+tokens; `linebreak` recognizes CR, LF, or the CRLF pair. Optional spacing is
+expressed with alternatives, so no whitespace is silently consumed.
+
+These are example grammar choices, not reserved token kinds or built-in lexer
+behavior. A different specification can emit one `WS` token for a run,
+recognize other Unicode line separators, or emit individual characters. Its
+MM2 value still preserves the exact sequence of characters. The supplied
 [`characters.json`](specs/characters.json) emits every code point as `CHAR`.
 
 Whitespace inside a larger matched lexical construct remains part of that
@@ -119,37 +126,71 @@ An error after a valid prefix does not publish a partial archive.
 
 ## MM2 and archive contracts
 
-The lexical contract is version **2** and the bundle format version **3**.
-Old version-2 bundles are rejected. The distinct `span-*` MM2 predicates
+The lexical contract is version **3** and the bundle format version **4**.
+Older bundles, including the hex-valued span bundles, must be regenerated.
+The distinct `span-*` MM2 predicates
 prevent these lexical facts from being mistaken for the original index-based
 contract. For the example above, the parser consumes facts of this form:
 
 ```lisp
-(span-stream demo example 2)
+(span-stream demo example 3)
 (span-token demo example 0 5 IDENT)
-(span-token demo example 5 7 HSPACE)
+(span-token demo example 5 6 SPACE)
+(span-token demo example 6 7 SPACE)
 (span-token demo example 7 8 PLUS)
-(span-token demo example 8 9 HSPACE)
+(span-token demo example 8 9 SPACE)
 (span-token demo example 9 12 INT)
-(span-token demo example 12 14 NEWLINE)
+(span-token demo example 12 13 NEWLINE)
+(span-token demo example 13 14 LINEFEED)
 (span-end demo example 14)
 ```
 
 The complete lexical output also declares kinds and the specification
-fingerprint. Lexemes use bounded UTF-8 hex chunks:
+fingerprint. Lexeme values are unquoted Unicode text, including ordinary names,
+numbers, and glyphs. Whitespace and syntax characters use named expressions:
 
 ```lisp
-(span-value-size demo example 5 7 2 1)
-(span-value-part demo example 5 7 0 h2020)
+(span-value-part demo example 0 5 0 alpha)
+(span-value-size demo example 0 5 5 1)
+(span-value-part demo example 5 6 0 (SPACE 1))
+(span-value-part demo example 7 8 0 +)
+(span-value-part demo example 9 12 0 123)
+(span-value-part demo example 12 13 0 (NEWLINE 1))
+(span-value-part demo example 13 14 0 (LINEFEED 1))
 ```
 
 After namespace and stream ID, these value facts are keyed by the token's
-start and end. The size fact then gives byte and chunk counts; the part fact
-gives a chunk ordinal and encoded bytes. Chunking preserves arbitrary Unicode
-and structural characters while respecting MORK's 63-byte atom limit.
+start and end. Each part fact gives a sequence ordinal and either a bare atom
+or a named expression. The size fact follows the parts and gives the original
+UTF-8 byte count and number of parts. For example, `β` appears directly as `β`
+and counts as two UTF-8 bytes. A plain word remains one part regardless of its
+length; there is no fixed-size hex chunking.
+
+For a whitespace-run token, two spaces are represented by `(SPACE 2)`. Mixed
+space, tab, CR, and LF runs remain ordered parts. `LPAREN`, `RPAREN`, `DQUOTE`,
+`APOSTROPHE`, `SEMICOLON`, `DOLLAR`, and `BACKSLASH` similarly name characters
+that should not become MM2 syntax. `NBSP`, `LINE_SEPARATOR`, and
+`PARAGRAPH_SEPARATOR` cover common Unicode whitespace; other nonprinting
+characters use `(CODEPOINT decimal-value repeat-count)`. The first integer is
+the Unicode scalar value and the second is a positive repetition count.
+A literal word `SPACE` is a bare atom, distinct from `(SPACE 1)`.
+
+The Python `encode_lexeme()` API returns the original UTF-8 byte count and an
+iterator of `(part_index, value)` pairs. `decode_lexeme(parts, byte_count=...,
+part_count=...)` reconstructs the original text, including unordered parts from
+a MORK dump, and rejects missing/duplicate parts and inconsistent sizes. There
+is no quoting or hex decoding. Specification fingerprints remain SHA-256 hex
+digests; those are hashes, not encoded lexemes.
+
+As requested, this change defers MORK's size limits. Long atoms are emitted
+whole. The current non-interning reader can truncate a symbol beyond 63 UTF-8
+bytes, a separate issue from the arity limit. Long-value tests cover
+serialization and Python reconstruction; runtime tests use symbols within the
+existing limit. The [refactor plan](../docs/dev_plans/readable_span_values.md)
+records the inspected MORK behavior and the representation choices.
 
 Bundles contain `tokens.jsonl`, `tokens.mm2`, `streams.jsonl`, and
-`manifest.json`. JSON token records, summary fields, and stream index entries
+`manifest.json`. `tokens.mm2` is UTF-8. JSON token records, summary fields, and stream index entries
 have no skipped-record representation or skipped counters. Token counts remain
 in metadata for resource limits. Byte ranges in `streams.jsonl` locate unit
 payloads on disk; they are distinct from character positions in parser facts.
@@ -158,7 +199,7 @@ payloads on disk; they are distinct from character positions in parser facts.
 
 Load either [`earley.mm2`](earley.mm2) or
 [`earley_forest.mm2`](earley_forest.mm2), one engine per MORK space. Both require
-the version-2 `span-stream` marker and use character endpoints. The grammar
+the version-3 `span-stream` marker and use character endpoints. The grammar
 compiler supplies the existing `grm-*`, demand, and sweep-table facts.
 
 ## Splitting and source coordinates
@@ -228,10 +269,13 @@ archive corruption, late-failure cleanup, Unicode and CRLF boundaries, and both
 CLIs. Decoder and location regressions were carried over to the new package.
 The coexistence test imports both tokenizer implementations in one process.
 
-On 2026-11-29, all **53 tests** in this implementation passed, including actual
-MORK runs. The unchanged original suites also passed: **118 lexer tests** and
-**85 Earley tests**. The documented expression and four-unit line examples are
-exercised through the public CLIs by the new suite.
+The original 2026-11-29 implementation passed 53 tests, plus the unchanged
+original lexer and Earley suites (118 and 85 tests). The readable-value refactor
+adds tests for bare Unicode atoms, named whitespace/syntax characters, mixed
+spacing, malformed parts, and real MORK load/dump reconstruction. The documented
+expression and four-unit line examples are exercised through the public CLIs.
+All **60 span-pipeline tests passed** on 2026-12-02, including the real MORK
+round-trip and both parser engines.
 
 Large-source performance has not been measured for this implementation. The
 existing implementation's benchmark results do not qualify this new contract.

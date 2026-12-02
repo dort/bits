@@ -23,13 +23,12 @@ class BundleTests(TempCase):
         self.assertEqual("".join(r.lexeme for r in reader.iter_records() if isinstance(r, Token)), text)
         entry, = reader.iter_entries()
         stream = reader.read_stream(entry)
-        facts = parse_facts(stream.mm2.decode("ascii"))
+        facts = parse_facts(stream.mm2.decode("utf-8"))
         size, = [f for f in facts if f[0] == "span-value-size"]
         self.assertEqual(size[3:5], ("0", str(len(text))))
         parts = [(int(f[5]), f[6]) for f in facts if f[0] == "span-value-part"]
-        self.assertEqual(decode_lexeme(reversed(parts), byte_count=int(size[5]), chunk_count=int(size[6])), text)
+        self.assertEqual(decode_lexeme(reversed(parts), byte_count=int(size[5]), part_count=int(size[6])), text)
         self.assertEqual(len([f for f in facts if f[0] == "span-token"]), 1)
-        self.assertTrue(all(len(atom) <= 63 for f in facts for atom in f))
 
     def test_holes_overlaps_and_bad_counts_are_rejected_atomically(self):
         original = list(envelope("ab \tcd"))
@@ -56,9 +55,9 @@ class BundleTests(TempCase):
         write_bundle(envelope("word"), target)
         path = target / "manifest.json"
         metadata = json.loads(path.read_text())
-        metadata["bundle_version"] = 2
+        metadata["bundle_version"] = 3
         path.write_text(json.dumps(metadata))
-        with self.assertRaisesRegex(ConfigurationError, "version 3"):
+        with self.assertRaisesRegex(ConfigurationError, "version 4"):
             BundleReader(target)
         token = next(r for r in envelope("x") if isinstance(r, Token))
         old = dataclasses.asdict(token) | {"index": 0}

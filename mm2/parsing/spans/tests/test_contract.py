@@ -30,20 +30,20 @@ class ContractTests(TempCase):
     def test_mm2_joins_character_endpoints(self):
         text = "αλ  + 123"
         facts = "".join(iter_mm2(envelope(text)))
-        self.assertIn("(span-stream demo s 2)\n", facts)
+        self.assertIn("(span-stream demo s 3)\n", facts)
         self.assertIn("(span-token demo s 0 2 WORD)\n", facts)
         self.assertIn("(span-token demo s 2 4 HSPACE)\n", facts)
         self.assertIn("(span-token demo s 6 9 INT)\n", facts)
         self.assertIn("(span-value-size demo s 0 2 4 1)\n", facts)
-        self.assertIn("(span-value-part demo s 0 2 0 hceb1cebb)\n", facts)
+        self.assertIn("(span-value-part demo s 0 2 0 αλ)\n", facts)
         self.assertIn("(span-end demo s 9)\n", facts)
         self.assertNotIn("(lex-", facts)
 
     def test_bundle_has_no_skipped_or_token_ordinal_fields(self):
         target = self.directory / "bundle"
         manifest = write_bundle(envelope("abc \t\r\n"), target)
-        self.assertEqual(manifest["contract_version"], 2)
-        self.assertEqual(manifest["bundle_version"], 3)
+        self.assertEqual(manifest["contract_version"], 3)
+        self.assertEqual(manifest["bundle_version"], 4)
         self.assertNotIn("skipped_span_count", manifest)
         reader = BundleReader(target)
         records = list(reader.iter_records())

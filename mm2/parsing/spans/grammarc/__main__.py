@@ -33,12 +33,12 @@ def main(argv=None):
         require_python314()
         parser = argparse.ArgumentParser(
             prog="spans.grammarc",
-            description="Recognize a version-3 character-span bundle with an MM2 Earley engine.")
+            description="Recognize a version-4 character-span bundle with an MM2 Earley engine.")
         commands = parser.add_subparsers(dest="command", required=True)
         parse = commands.add_parser("parse")
         parse.add_argument("--grammar", required=True)
         parse.add_argument("--grammar-id", required=True)
-        parse.add_argument("--tokens", required=True, help="a completed version-3 bundle directory")
+        parse.add_argument("--tokens", required=True, help="a completed version-4 bundle directory")
         parse.add_argument("--output-dir", required=True)
         parse.add_argument("--engine", choices=("recognition", "forest"), default="recognition")
         parse.add_argument("--mork", default=DEFAULT_MORK)

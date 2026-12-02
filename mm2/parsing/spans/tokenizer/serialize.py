@@ -13,58 +13,110 @@ from .model import (CONTRACT_VERSION, ConfigurationError, DroppedEmpty,
                     validate_identifier)
 
 
-CHUNK_BYTES = 24
-ATOM = re.compile(r"[A-Za-z0-9_-]+")
-HEX_CHUNK = re.compile(r"h(?:[0-9a-f]{2}){1,24}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
+NAMED_CHARACTERS = {
+    "SPACE": " ", "TAB": "\t", "NEWLINE": "\r", "LINEFEED": "\n",
+    "VTAB": "\v", "FORMFEED": "\f", "NBSP": "\u00a0",
+    "LINE_SEPARATOR": "\u2028", "PARAGRAPH_SEPARATOR": "\u2029",
+    "LPAREN": "(", "RPAREN": ")", "DQUOTE": '"', "APOSTROPHE": "'",
+    "DOLLAR": "$", "SEMICOLON": ";", "BACKSLASH": "\\",
+    "NUL": "\0", "BACKSPACE": "\b", "ESCAPE": "\x1b",
+}
+CHARACTER_NAMES = {character: name for name, character in NAMED_CHARACTERS.items()}
+
+
+def _bare_character(character):
+    return (character.isprintable() and not character.isspace()
+            and character not in "()\"'$;\\")
 
 
 def checked_atom(value):
-    """The non-interning MORK reader silently truncates atoms beyond 63 bytes."""
+    """Validate one unquoted Unicode atom; MORK length limits are deferred."""
     if type(value) is int and value >= 0:
         value = str(value)
-    if not isinstance(value, str) or not ATOM.fullmatch(value) or len(value) > 63:
-        raise OutputError("MM2 atoms must contain 1..63 safe ASCII characters")
+    if not isinstance(value, str) or not value or not all(map(_bare_character, value)):
+        raise OutputError("expected a nonempty unquoted MM2 atom without syntax or whitespace")
     return value
 
 
 def _fact(*atoms):
-    return "(" + " ".join(checked_atom(atom) for atom in atoms) + ")\n"
+    def render(value):
+        if isinstance(value, tuple):
+            return "(" + " ".join(map(render, value)) + ")"
+        return checked_atom(value)
+    return render(atoms) + "\n"
 
 
 def encode_lexeme(text):
-    """Return UTF-8 byte count and an iterator of (index, encoded atom) pairs."""
-    try:
-        raw = text.encode("utf-8", errors="strict")
-    except UnicodeError as error:
-        raise OutputError("lexeme cannot be encoded as strict UTF-8") from error
-    return len(raw), ((offset // CHUNK_BYTES, "h" + raw[offset:offset + CHUNK_BYTES].hex())
-                      for offset in range(0, len(raw), CHUNK_BYTES))
+    """Return UTF-8 byte count and ordered bare-text/named-character parts."""
+    _check_text(text)
+
+    def parts():
+        offset = index = 0
+        while offset < len(text):
+            start = offset
+            character = text[offset]
+            if _bare_character(character):
+                offset += 1
+                while offset < len(text) and _bare_character(text[offset]):
+                    offset += 1
+                value = text[start:offset]
+            else:
+                offset += 1
+                while offset < len(text) and text[offset] == character:
+                    offset += 1
+                count = offset - start
+                name = CHARACTER_NAMES.get(character)
+                value = (name, count) if name is not None else ("CODEPOINT", ord(character), count)
+            yield index, value
+            index += 1
+
+    return len(text.encode("utf-8")), parts()
 
 
-def decode_lexeme(parts, *, byte_count, chunk_count):
-    """Reassemble unordered exported parts, rejecting missing/duplicate chunks."""
+def decode_lexeme(parts, *, byte_count, part_count):
+    """Reassemble unordered readable parts, checking counts before expansion."""
     if (type(byte_count) is not int or byte_count < 0 or
-            type(chunk_count) is not int or chunk_count < 0 or
-            chunk_count != (byte_count + CHUNK_BYTES - 1) // CHUNK_BYTES):
-        raise OutputError("invalid lexeme byte/chunk counts")
+            type(part_count) is not int or not 0 <= part_count <= byte_count):
+        raise OutputError("invalid lexeme byte/part counts")
+
+    def integer(value):
+        if type(value) is int and value >= 0:
+            return value
+        if isinstance(value, str) and re.fullmatch(r"0|[1-9][0-9]*", value):
+            try:
+                return int(value)
+            except ValueError as error:
+                raise OutputError("invalid part integer") from error
+        raise OutputError("invalid part integer")
+
     decoded = {}
-    for index, atom in parts:
-        if type(index) is not int or not 0 <= index < chunk_count or index in decoded:
-            raise OutputError("duplicate or out-of-range lexeme chunk index")
-        if not isinstance(atom, str) or HEX_CHUNK.fullmatch(atom) is None:
-            raise OutputError("invalid encoded lexeme chunk")
-        raw = bytes.fromhex(atom[1:])
-        expected = CHUNK_BYTES if index + 1 < chunk_count else byte_count - index * CHUNK_BYTES
-        if len(raw) != expected:
-            raise OutputError("lexeme chunk length disagrees with declared size")
-        decoded[index] = raw
-    if len(decoded) != chunk_count:
-        raise OutputError("missing lexeme chunks")
-    try:
-        return b"".join(decoded[index] for index in range(chunk_count)).decode("utf-8", errors="strict")
-    except UnicodeError as error:
-        raise OutputError("lexeme chunks do not encode valid UTF-8") from error
+    used_bytes = 0
+    for index, value in parts:
+        if type(index) is not int or not 0 <= index < part_count or index in decoded:
+            raise OutputError("duplicate or out-of-range lexeme part index")
+        if isinstance(value, str):
+            text, count = checked_atom(value), 1
+        elif isinstance(value, tuple) and len(value) == 2 and isinstance(value[0], str) and value[0] in NAMED_CHARACTERS:
+            text, count = NAMED_CHARACTERS[value[0]], integer(value[1])
+        elif isinstance(value, tuple) and len(value) == 3 and value[0] == "CODEPOINT":
+            codepoint, count = integer(value[1]), integer(value[2])
+            if not 0 <= codepoint <= 0x10ffff or 0xd800 <= codepoint <= 0xdfff:
+                raise OutputError("invalid Unicode scalar value")
+            text = chr(codepoint)
+            if _bare_character(text) or text in CHARACTER_NAMES:
+                raise OutputError("character requires its readable representation")
+        else:
+            raise OutputError("invalid readable lexeme part")
+        if count < 1:
+            raise OutputError("character repetition must be positive")
+        used_bytes += len(text.encode("utf-8")) * count
+        if used_bytes > byte_count:
+            raise OutputError("lexeme parts exceed declared byte count")
+        decoded[index] = text * count
+    if len(decoded) != part_count or used_bytes != byte_count:
+        raise OutputError("missing lexeme parts or incorrect byte count")
+    return "".join(decoded[index] for index in range(part_count))
 
 
 def _identifier(value, label, *, terminal=False):
@@ -205,10 +257,11 @@ def _mm2_lines(record):
         start, end = record.span.char_start, record.span.char_end
         yield _fact("span-token", namespace, stream, start, end, record.kind)
         byte_count, parts = encode_lexeme(record.lexeme)
-        yield _fact("span-value-size", namespace, stream, start, end, byte_count,
-                    (byte_count + CHUNK_BYTES - 1) // CHUNK_BYTES)
-        for chunk_index, atom in parts:
-            yield _fact("span-value-part", namespace, stream, start, end, chunk_index, atom)
+        part_count = 0
+        for part_index, value in parts:
+            yield _fact("span-value-part", namespace, stream, start, end, part_index, value)
+            part_count += 1
+        yield _fact("span-value-size", namespace, stream, start, end, byte_count, part_count)
     elif isinstance(record, StreamEnd):
         yield _fact("span-end", namespace, stream, record.source_length)
 

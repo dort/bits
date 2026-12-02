@@ -16,7 +16,7 @@
 ; the start symbol spanning 0..C, where C is the unit's character length.
 ; All input positions count Unicode code points; whitespace is a terminal.
 
-((prule ased) (, (parse $ns $s $g) (span-stream $ns $s 2) (grm-start $g $a) (grm-prod $g $r $a $l))
+((prule ased) (, (parse $ns $s $g) (span-stream $ns $s 3) (grm-start $g $a) (grm-prod $g $r $a $l))
               (, (item $ns $s $g 0 $r 0 0)))
 ((prule bprd) (, (item $ns $s $g $p $r $d $o) (grm-rhs $g $r $d (nt $a)) (grm-prod $g $r2 $a $l))
               (, (item $ns $s $g $p $r2 0 $p)))

@@ -4,7 +4,10 @@
     {"name": "integer", "pattern": "[0-9]+", "kind": "INT"},
     {"name": "identifier", "pattern": "[^\\W\\d]\\w*", "kind": "IDENT"},
     {"name": "plus", "literal": "+", "kind": "PLUS"},
-    {"name": "horizontal", "pattern": "[^\\S\\r\\n]+", "kind": "HSPACE"},
-    {"name": "newline", "pattern": "\\r\\n|[\\r\\n]", "kind": "NEWLINE"}
+    {"name": "space", "literal": " ", "kind": "SPACE"},
+    {"name": "tab", "literal": "\t", "kind": "TAB"},
+    {"name": "horizontal", "pattern": "[^\\S \t\\r\\n]+", "kind": "HSPACE"},
+    {"name": "carriage_return", "literal": "\r", "kind": "NEWLINE"},
+    {"name": "linefeed", "literal": "\n", "kind": "LINEFEED"}
   ]
 }
