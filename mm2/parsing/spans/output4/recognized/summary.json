@@ -1,0 +1,32 @@
+{
+  "bundle": "spans/output4/expression",
+  "bundle_version": 4,
+  "counts": {
+    "accepted": 0,
+    "incomplete": 0,
+    "rejected": 1
+  },
+  "engine": "recognition",
+  "engine_file": "earley.mm2",
+  "engine_sha256": "1c5faeecc836ed4a5617798a4facc7bd966fde5dbfa584d14d11313fc0b9f496",
+  "grammar": "spans/specs/expression_grammar.json",
+  "grammar_fingerprint": "a976bfd5caa726982f15e188f3f3080c9eec2bede901243becfd6edf9a99ab64",
+  "grammar_id": "expr",
+  "incomplete_results": 0,
+  "lexical_contract_version": 3,
+  "limits": {
+    "initial_rounds": 16,
+    "max_chars": 4194304,
+    "max_depth": null,
+    "max_dump_bytes": 67108864,
+    "max_payload_bytes": 67108864,
+    "max_process_bytes": 17179869184,
+    "max_sweeps": 512,
+    "max_tokens": 512,
+    "max_trees": null,
+    "timeout_seconds": 30.0
+  },
+  "position_unit": "unicode-code-point",
+  "span_origin": "unit",
+  "units": 1
+}

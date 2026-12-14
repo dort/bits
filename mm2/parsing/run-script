@@ -1,0 +1,16 @@
+lexer/.venv/bin/python -m spans.tokenizer \
+  --spec spans/specs/expression.json \
+  --input spans/examples/expression.txt \
+  --namespace demo --stream-id example \
+  --output-dir spans/output4/expression
+
+lexer/.venv/bin/python -m spans.grammarc parse \
+  --grammar spans/specs/expression_grammar.json --grammar-id expr \
+  --tokens spans/output4/expression \
+  --engine recognition --output-dir spans/output4/recognized
+
+lexer/.venv/bin/python -m spans.grammarc parse \
+  --grammar spans/specs/expression_grammar.json --grammar-id expr \
+  --tokens spans/output4/expression \
+  --engine forest --max-trees 10 --max-depth 32 \
+  --output-dir spans/output4/parsed

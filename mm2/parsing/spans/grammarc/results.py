@@ -32,7 +32,8 @@ class ResultWriter:
         # command incomplete even when recognition accepted.
         if (unit.recognition == "incomplete"
                 or unit.forest_complete is False
-                or unit.enumeration_complete is False):
+                or unit.enumeration_complete is False
+                or unit.semantic_complete is False):
             self.incomplete_results += 1
         row = dataclasses.asdict(unit)
         graph = row.pop("graph")
@@ -72,6 +73,8 @@ def summary_payload(runner, writer, *, grammar_path, bundle_path):
         "engine_file": runner.engine_path.name,
         "engine_sha256": hashlib.sha256(
             runner.engine_path.read_bytes()).hexdigest(),
+        "semantic_modules": runner.semantic_modules,
+        "semantic_heads": runner.semantic_heads,
         "bundle": str(bundle_path),
         "units": sum(writer.counts.values()),
         "counts": writer.counts,

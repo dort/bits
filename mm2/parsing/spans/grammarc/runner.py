@@ -27,6 +27,7 @@ diagnostic whether or not limits were installed.
 """
 
 from dataclasses import dataclass, field
+import hashlib
 import os
 from pathlib import Path
 import resource
@@ -38,8 +39,9 @@ import time
 from ..tokenizer import BundleReader
 from ..tokenizer.model import (ConfigurationError, DEFAULT_MAX_CHARS, LimitError,
                              require_python314, validate_limit)
+from ..tokenizer.serialize import checked_atom
 
-from .facts import FOREST_HEADS, RECOGNITION_HEADS, parse_facts, projection, select
+from .facts import FOREST_HEADS, RECOGNITION_HEADS, parse_facts, projection, render, select
 from .forest import Forest
 from .serialize import MAX_ROUNDS, demand_fact, grammar_facts, round_table_facts
 
@@ -102,6 +104,8 @@ class UnitResult:
     elapsed_seconds: float = 0.0
     trees: tuple = ()                  # bounded enumeration output, when requested
     graph: dict | None = None          # the packed alternative set, in forest mode
+    semantic_facts: tuple = ()         # requested module facts, keyed by NS S G
+    semantic_complete: bool | None = None  # None: no semantic rules requested
     position_unit: str = field(default="unicode-code-point", init=False)
     span_origin: str = field(default="unit", init=False)
 
@@ -115,7 +119,8 @@ class Runner:
                  max_payload_bytes=DEFAULT_MAX_PAYLOAD_BYTES,
                  max_dump_bytes=DEFAULT_MAX_DUMP_BYTES,
                  max_process_bytes=DEFAULT_MAX_PROCESS_BYTES,
-                 max_trees=None, max_depth=None, work_dir=None):
+                 max_trees=None, max_depth=None, work_dir=None,
+                 semantic_rules=(), semantic_heads=()):
         require_python314()
         if engine not in ENGINES:
             raise ConfigurationError(f"unknown engine {engine!r}; expected one of "
@@ -148,6 +153,27 @@ class Runner:
         self.engine = engine
         self.engine_path = ENGINES[engine]
         self.heads = FOREST_HEADS if engine == "forest" else RECOGNITION_HEADS
+        # Trusted, monotone prule modules share the engine's sweep schedule.
+        # Every changing module predicate must be declared, and every derived
+        # fact must begin (HEAD namespace stream grammar ...), so convergence
+        # covers the whole computation instead of only the Earley chart.
+        self.semantic_heads = tuple(checked_atom(head) for head in semantic_heads)
+        if bool(semantic_rules) != bool(self.semantic_heads):
+            raise ConfigurationError("semantic_rules and semantic_heads are required together",
+                                     field="semantic_rules")
+        if set(self.semantic_heads) & set(FOREST_HEADS + ("exec", "swept")):
+            raise ConfigurationError("semantic heads must be distinct from engine predicates",
+                                     field="semantic_heads")
+        self.semantic_modules = []
+        sources = []
+        for path in semantic_rules:
+            path = Path(path)
+            payload = path.read_bytes()
+            sources.append(payload.decode("utf-8") + "\n")
+            self.semantic_modules.append({"path": str(path),
+                                          "sha256": hashlib.sha256(payload).hexdigest()})
+        self.semantic_source = "".join(sources)
+        self.heads += self.semantic_heads
         self.grammar_source = "".join(grammar_facts(grammar, grammar_id))
         self.mork = str(mork)
         self.initial_rounds = initial_rounds
@@ -236,7 +262,11 @@ class Runner:
                 node_count=len(select(facts or [], "node", *key)),
                 part_count=len(select(facts or [], "part", *key)),
                 elapsed_seconds=time.monotonic() - started,
-                trees=trees, graph=graph)
+                trees=trees, graph=graph,
+                semantic_facts=tuple(sorted(
+                    (fact for head in self.semantic_heads
+                     for fact in select(facts or [], head, *key)), key=render)),
+                semantic_complete=closure if self.semantic_heads else None)
 
         try:
             stream = reader.read_stream(entry, **self.read_limits)
@@ -298,8 +328,9 @@ class Runner:
             dump_path = Path(directory) / "dump.mm2"
             stderr_path = Path(directory) / "stderr"
             stdout_path = Path(directory) / "stdout"
-            text = self.grammar_source + demand + round_table_facts(budget)
-            input_path.write_bytes(text.encode("ascii") + stream.mm2)
+            text = (self.grammar_source + self.semantic_source
+                    + demand + round_table_facts(budget))
+            input_path.write_bytes(text.encode("utf-8") + stream.mm2)
             self.peak_input_bytes = max(self.peak_input_bytes,
                                         input_path.stat().st_size)
             command = [self.mork, "run", str(input_path), str(dump_path)]
