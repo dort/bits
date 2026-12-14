@@ -1,0 +1,188 @@
+; Date semantic rules for spans/earley_forest.mm2 and specs/grammar.json.
+; Developed with Codex, 2026-12-14. Reuses Claude's Earley engine as adapted
+; for character spans, Remy's span references, and MORK contributors' pure
+; arithmetic. Full source and contributor attribution: ../PROVENANCE.md.
+; Every changing predicate begins with namespace, stream, and grammar, and
+; is listed in pipeline.py's SEMANTIC_HEADS for convergence checking.
+; Rule names have four characters, so sweep order is lexicographic.
+;
+; Symbols: ns is namespace; s is stream; g is grammar; r is production;
+; d is its dot; l is its length; o/p are origin/end character endpoints;
+; m is the final child's start; a is a nonterminal; k is a token kind.
+; Field values come only from nodes reachable from a full accepted root.
+
+((prule frot)
+ (, (accepted $ns $s $g) (grm-start $g $a) (grm-prod $g $r $a $l)
+    (span-end $ns $s $p) (item $ns $s $g $p $r $l 0))
+ (, (dt-walk $ns $s $g $r $l 0 $p)))
+
+((prule gpre)
+ (, (dt-walk $ns $s $g $r $d $o $p)
+    (part $ns $s $g $r $d $o $m $p $child) (grm-dot $g $prev $d))
+ (, (dt-walk $ns $s $g $r $prev $o $m)))
+
+((prule hkid)
+ (, (dt-walk $ns $s $g $r $d $o $p)
+    (part $ns $s $g $r $d $o $m $p (nt $a $child))
+    (grm-prod $g $child $a $l))
+ (, (dt-walk $ns $s $g $child $l $m $p)))
+
+((prule inod)
+ (, (dt-walk $ns $s $g $r $l $o $p) (grm-prod $g $r $a $l))
+ (, (dt-node $ns $s $g $a $o $p)))
+
+; Width and value checks use the field's numeric token, never its position
+; in a Python-parsed timestamp. i64 conversions return printable decimals.
+(date-number date 1 1 31)
+(date-number date 2 1 31)
+(date-number year 4 1900 9999)
+(date-number hour 2 0 23)
+(date-number minute 2 0 59)
+(date-number second 2 0 60)
+
+((prule jnum)
+ (, (dt-node $ns $s $g $field $o $p) (date-number $field $width $low $high)
+    (span-token $ns $s $o $p NUMBER) (span-value-size $ns $s $o $p $width 1)
+    (span-value-part $ns $s $o $p 0 $raw))
+ (O (pure (dt-number $ns $s $g $field $o $p $pair) $pair
+     (tuple (i64_to_string (i64_from_string $raw))
+            (i64_to_string (clamp_i64 (i64_from_string $raw)
+                           (i64_from_string $low) (i64_from_string $high)))))))
+
+((prule knum)
+ (, (dt-number $ns $s $g $field $o $p ($value $value)))
+ (, (dt-field $ns $s $g $field $value) (dt-span $ns $s $g $field $o $p)))
+
+; Lexical kinds recognize case-insensitive names; these tables canonicalize
+; their presentation. Weekday integers below use Sunday=0 through Saturday=6.
+(date-word weekday MON day Mon)
+(date-word weekday TUE day Tue)
+(date-word weekday WED day Wed)
+(date-word weekday THU day Thu)
+(date-word weekday FRI day Fri)
+(date-word weekday SAT day Sat)
+(date-word weekday SUN day Sun)
+(date-word month JAN month Jan)
+(date-word month FEB month Feb)
+(date-word month MAR month Mar)
+(date-word month APR month Apr)
+(date-word month MAY month May)
+(date-word month JUN month Jun)
+(date-word month JUL month Jul)
+(date-word month AUG month Aug)
+(date-word month SEP month Sep)
+(date-word month OCT month Oct)
+(date-word month NOV month Nov)
+(date-word month DEC month Dec)
+(date-weekday Sun 0) (date-weekday Mon 1) (date-weekday Tue 2)
+(date-weekday Wed 3) (date-weekday Thu 4) (date-weekday Fri 5)
+(date-weekday Sat 6)
+
+((prule ltxt)
+ (, (dt-node $ns $s $g $a $o $p) (span-token $ns $s $o $p $k)
+    (date-word $a $k $field $value))
+ (, (dt-field $ns $s $g $field $value) (dt-span $ns $s $g $field $o $p)))
+
+((prule mday)
+ (, (dt-walk $ns $s $g without_weekday 1 $o $p))
+ (, (dt-field $ns $s $g day none)))
+((prule msec)
+ (, (dt-walk $ns $s $g clock_minutes 3 $o $p))
+ (, (dt-field $ns $s $g second none)))
+
+; A four-digit zone is divided into its first and last two digits by Rust.
+; The last two must be in 0..59. The sign applies to both hours and minutes.
+(date-sign PLUS positive) (date-sign MINUS negative)
+((prule nzon)
+ (, (dt-node $ns $s $g anchor $o $p) (span-token $ns $s $o $m $kind)
+    (date-sign $kind $sign) (span-token $ns $s $m $p NUMBER)
+    (span-value-size $ns $s $m $p 4 1) (span-value-part $ns $s $m $p 0 $raw))
+ (O (pure (dt-zone $ns $s $g $o $p $sign $values) $values
+     (tuple (i64_to_string (div_i64 (i64_from_string $raw) (i64_from_string 100)))
+            (i64_to_string (mod_i64 (i64_from_string $raw) (i64_from_string 100)))
+            (i64_to_string (clamp_i64
+               (mod_i64 (i64_from_string $raw) (i64_from_string 100))
+               (i64_from_string 0) (i64_from_string 59)))))))
+
+((prule ozon)
+ (, (dt-zone $ns $s $g $o $p $sign ($hours $minutes $minutes)))
+ (, (dt-field $ns $s $g anchor ($sign $hours $minutes))
+    (dt-span $ns $s $g anchor $o $p)))
+
+; Only explicitly known alphabetic zones are accepted. The raw tokens retain
+; their spelling. Numeric -0000 remains (negative 0 0), distinct from +0000.
+(date-zone UT none 0 0) (date-zone GMT none 0 0)
+(date-zone EST negative 5 0) (date-zone EDT negative 4 0)
+(date-zone CST negative 6 0) (date-zone CDT negative 5 0)
+(date-zone MST negative 7 0) (date-zone MDT negative 6 0)
+(date-zone PST negative 8 0) (date-zone PDT negative 7 0)
+((prule pzon)
+ (, (dt-node $ns $s $g anchor $o $p) (span-token $ns $s $o $p $kind)
+    (date-zone $kind $sign $hours $minutes))
+ (, (dt-field $ns $s $g anchor ($sign $hours $minutes))
+    (dt-span $ns $s $g anchor $o $p)))
+
+; Gregorian month data: name, normal length, weekday offset, year adjustment.
+; Weekday algorithm credited to Tomohiko Sakamoto, as recorded in Steve
+; Summit's comp.lang.c FAQ, question 20.31; see ../PROVENANCE.md for the source.
+; Weekday calculation counts completed years, treating Jan/Feb as belonging
+; to the preceding year, then adds the month offset and day of month.
+(date-month Jan 31 0 1) (date-month Feb 28 3 1)
+(date-month Mar 31 2 0) (date-month Apr 30 5 0)
+(date-month May 31 0 0) (date-month Jun 30 3 0)
+(date-month Jul 31 5 0) (date-month Aug 31 1 0)
+(date-month Sep 30 4 0) (date-month Oct 31 6 0)
+(date-month Nov 30 2 0) (date-month Dec 31 4 0)
+
+((prule qcal)
+ (, (dt-field $ns $s $g year $year) (dt-field $ns $s $g month $month)
+    (date-month $month $days $offset $adjust))
+ (O (pure (dt-calendar $ns $s $g $offset $values) $values
+     (tuple
+       (i64_to_string (sub_i64 (i64_from_string $year) (i64_from_string $adjust)))
+       (i64_to_string (sum_i64 (i64_from_string $days)
+          (ifnz (sub_i64 (i64_from_string $days) (i64_from_string 28))
+            then (i64_from_string 0)
+            else (ifnz (mod_i64 (i64_from_string $year) (i64_from_string 4))
+              then (i64_from_string 0)
+              else (ifnz (mod_i64 (i64_from_string $year) (i64_from_string 100))
+                then (i64_from_string 1)
+                else (ifnz (mod_i64 (i64_from_string $year) (i64_from_string 400))
+                  then (i64_from_string 0) else (i64_from_string 1)))))))))))
+
+((prule rcal)
+ (, (dt-calendar $ns $s $g $offset ($year $days)) (dt-field $ns $s $g date $date))
+ (O (pure (dt-valid-date $ns $s $g $values) $values
+     (tuple
+       (ifnz (sub_i64 (i64_from_string $date)
+                (clamp_i64 (i64_from_string $date) (i64_from_string 1) (i64_from_string $days)))
+          then invalid else valid)
+       (i64_to_string (mod_i64
+          (sum_i64 (i64_from_string $year)
+             (div_i64 (i64_from_string $year) (i64_from_string 4))
+             (neg_i64 (div_i64 (i64_from_string $year) (i64_from_string 100)))
+             (div_i64 (i64_from_string $year) (i64_from_string 400))
+             (i64_from_string $offset) (i64_from_string $date))
+          (i64_from_string 7)))))))
+
+((prule sday)
+ (, (dt-valid-date $ns $s $g (valid $weekday))
+    (dt-field $ns $s $g day $day) (date-weekday $day $weekday))
+ (, (dt-valid $ns $s $g)))
+((prule snon)
+ (, (dt-valid-date $ns $s $g (valid $weekday)) (dt-field $ns $s $g day none))
+ (, (dt-valid $ns $s $g)))
+
+((prule tout)
+ (, (accepted $ns $s $g) (dt-valid $ns $s $g)
+    (dt-field $ns $s $g day $day) (dt-field $ns $s $g date $date)
+    (dt-field $ns $s $g month $month) (dt-field $ns $s $g year $year)
+    (dt-field $ns $s $g hour $hour) (dt-field $ns $s $g minute $minute)
+    (dt-field $ns $s $g second $second) (dt-field $ns $s $g anchor ($sign $hours $minutes)))
+ (, (email-date $ns $s $g (day $day) (date $date) (month $month) (year $year)
+       (hour $hour) (minute $minute) (second $second) (anchor $sign $hours $minutes))))
+
+((prule uspn)
+ (, (email-date $ns $s $g $day $date $month $year $hour $minute $second $anchor)
+    (dt-span $ns $s $g $field $o $p))
+ (, (email-date-span $ns $s $g $field $o $p)))

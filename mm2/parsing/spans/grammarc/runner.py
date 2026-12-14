@@ -1,5 +1,8 @@
 """Per-unit MORK orchestration over version-4 character-span bundles.
 
+Adapted from Claude's project runner with Codex revisions and semantic-module
+support. Source commits and contributor credits: parsing/PROVENANCE.md.
+
 For each selected unit the runner reads and validates the unit's stream
 through `spans.tokenizer.BundleReader`, checks the grammar's terminals against the
 stream's declared kind catalog, and runs one engine in a fresh MORK process

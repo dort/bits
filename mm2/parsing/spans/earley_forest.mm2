@@ -1,3 +1,5 @@
+; Adapted from Claude's project engine and Remy's span-reference design.
+; Codex character-span adaptation; see ../PROVENANCE.md for source lineage.
 ; MM2 Earley forest engine (six rules). Load either this file or earley.mm2,
 ; never both: each carries its own cscn/dcmp/eacc variants, and loading both
 ; would run both variants against the same items.

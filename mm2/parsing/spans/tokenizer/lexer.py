@@ -1,4 +1,7 @@
-"""Deterministic longest-candidate matching over one complete text input."""
+"""Deterministic longest-candidate matching over one complete text input.
+
+Derived from this project's Codex lexer; see parsing/PROVENANCE.md for lineage.
+"""
 
 import re
 import sys

@@ -4,6 +4,11 @@ Date: 2026-12-14. Scope agreed from `bits/mm2/email/beginning` and
 `bits/mm2/email/input`. Implement the timestamp stage now; the remaining
 email stages below are planned work.
 
+Retain explicit contributor and source attribution as components are extended.
+The [provenance record](../../PROVENANCE.md) credits the existing lexer, Claude's
+Earley/runner work, Remy's span design, MORK contributors, and the algorithms
+and standards used here. Link future copied/adapted components to that record.
+
 ## Destination
 
 Represent each email as an ordered collection of header occurrences, a
@@ -170,6 +175,27 @@ complete value with its parent source mapping.
   ambiguous timezone names, and historical leap-second validation.
 - Encoded subject policy, MIME nesting limits, attachment hash semantics
   (encoded or decoded bytes), and HTML extraction goals.
+
+## Implementation record
+
+The first stage is implemented in [email_dates/](../../email_dates/README.md).
+Python emits the existing span bundle; the shared MM2 Earley forest engine
+and `email_dates/date.mm2` produce validated fields. The shared runner now
+loads semantic modules, tracks all their changing predicates in convergence,
+and returns their facts with an explicit completion flag.
+
+On 2026-12-14, the supplied input produced **33 units, 594 tokens, and 33
+accepted timestamp results**, with all eight elements and component spans.
+The 11 date tests pass, as do the 61 span tests, including the new semantic
+convergence regression. Date tests include real MORK execution, an independent
+calendar oracle, all source-fixture values, quarter-hour and negative-zero
+offsets, folding/nested comments, invalid dates, and resource exhaustion.
+The generated example is under `email_dates/output/input-20261214/`.
+
+Full message/header extraction, subject/body decoding, MIME and attachments,
+obsolete date-profile expansion, and the MORK size/arity decisions remain
+future work. The original generic `lexer/` and `earley/` packages were not
+changed by this date implementation.
 
 ## References
 

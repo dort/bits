@@ -6,6 +6,10 @@ of the existing `lexer/` and `earley/` implementations. Its modules live under
 `spans.tokenizer` and `spans.grammarc`; both implementations can be imported in
 the same Python process.
 
+This package extends project work by Codex and Claude and incorporates Remy's
+span-representation ideas. See [provenance and attribution](../PROVENANCE.md)
+for contributors, source commits, and MORK/algorithm credits.
+
 The implementation derives from the production modules at commit `9688058`.
 It preserves their decoding, splitting, archive validation, publication,
 parser convergence, resource limits, and bounded tree enumeration. The
@@ -241,6 +245,21 @@ retain their separate meanings. Limits can produce incomplete output instead
 of grammatical rejection. The parser exits 0 for success, 1 for complete
 grammatical rejection, 2 for diagnostics, 3 for incomplete results, and 130 on
 interruption.
+
+## Semantic rule modules
+
+Applications can supply trusted monotone MM2 rules through the Python runner's
+`semantic_rules` paths and `semantic_heads` predicate names. Modules use the
+engine's `prule` sweep schedule. Every changing module predicate must be
+declared in `semantic_heads`, and each derived fact must begin with its head,
+namespace, stream ID, and grammar ID. All these facts participate in closure
+comparisons alongside the chart/forest. The returned `UnitResult` carries
+`semantic_facts` and `semantic_complete`; the latter is `None` when no module
+is requested. Summary output records the module paths and content hashes.
+
+The [email timestamp application](../email_dates/README.md) uses this interface
+to extract and validate fields in MM2. It follows accepted forest paths before
+reading field values, avoiding speculative nodes from unsuccessful parses.
 
 ## Limits and validation
 

@@ -1,3 +1,5 @@
+; Adapted from Claude's project engine, implementing Jay Earley's algorithm.
+; Codex character-span adaptation; see ../PROVENANCE.md for source lineage.
 ; MM2 Earley recognition engine (five rules). Load either this file or
 ; earley_forest.mm2, never both: each carries its own cscn/dcmp/eacc variants,
 ; and loading both would run both variants against the same items.
