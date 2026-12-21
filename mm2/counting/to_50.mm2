@@ -6,7 +6,7 @@
       )
 (O (pure (exec (0 (range $i_plus_one_s $end)) $in $out)
          $i_plus_one_s
-         (ifnz (sub_i64 $e $i) then (i64_to_string $i_plus_one))
+         (ifnz (lte_i64 $i $e) then (i64_to_string $i_plus_one))
    )
         (+ (my_range $iteration)))
 )
