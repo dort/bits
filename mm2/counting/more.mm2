@@ -1,4 +1,4 @@
-(exec (0 (range 1 50))
+(exec (0 (range 1 5000))
       (, (exec (0 (range $iteration $end)) $in $out)
          (i128 $iteration $i)
          (i128 $end $e)
